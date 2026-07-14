@@ -1,0 +1,37 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: copy-trade-bot-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: copy_trade_bot
+      POSTGRES_USER: copy_trade_bot
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-copy_trade_bot}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U copy_trade_bot -d copy_trade_bot"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    profiles: ["container"]
+    build:
+      context: .
+    environment:
+      DATABASE_URL: postgresql://copy_trade_bot:${POSTGRES_PASSWORD:-copy_trade_bot}@postgres:5432/copy_trade_bot
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:-}
+      PORT: 3006
+      HOSTNAME: 0.0.0.0
+      NEXT_MANUAL_SIG_HANDLE: "true"
+    ports:
+      - "3006:3006"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  postgres-data:

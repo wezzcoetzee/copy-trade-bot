@@ -1,0 +1,63 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Bot {
+  id                  String   @id @default(cuid())
+  name                String
+  encryptedPrivateKey String   @map("encrypted_private_key")
+  copyWalletAddress   String   @map("copy_wallet_address")
+  tradeMultiplier     Float    @default(1.0) @map("trade_multiplier")
+  debounceMs          Int      @default(5000) @map("debounce_ms")
+  enableTrading       Boolean  @default(true) @map("enable_trading")
+  discordWebhookUrl   String?  @map("discord_webhook_url")
+  enableDiscord       Boolean  @default(false) @map("enable_discord")
+  enabled             Boolean  @default(true)
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+
+  trades        Trade[]
+  notifications Notification[]
+
+  @@map("bots")
+}
+
+model Trade {
+  id         String   @id @default(cuid())
+  botId      String   @map("bot_id")
+  bot        Bot      @relation(fields: [botId], references: [id])
+  symbol     String
+  side       String
+  size       Float
+  price      Float
+  action     String
+  pnl        Float?
+  leverage   Int?
+  orderId    String?  @map("order_id")
+  botBalance Float?   @map("bot_balance")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  @@index([botId])
+  @@index([createdAt])
+  @@index([symbol])
+  @@index([botId, createdAt(sort: Desc)])
+  @@map("trades")
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  botId     String   @map("bot_id")
+  bot       Bot      @relation(fields: [botId], references: [id])
+  type      String
+  message   String
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([botId])
+  @@index([createdAt])
+  @@map("notifications")
+}
