@@ -30,8 +30,6 @@ bun run dev             # then create a bot at /bots/new
 
 ## Architecture Reference
 
-See [./ARCHITECTURE.md](./ARCHITECTURE.md) for full details.
-
 Key points:
 
 - `BotManager` is a `globalThis` singleton started via `instrumentation.ts` `register()` hook — `startAll()` runs once on server startup in both dev and production.
@@ -112,7 +110,7 @@ Each bot's config lives on its own `bots` row. There is no global/singleton conf
 
 ## API Routes
 
-Per-bot routes live under `/api/bots/[id]`. See [ARCHITECTURE.md](./ARCHITECTURE.md#api-routes) for the full table.
+Per-bot routes live under `/api/bots/[id]`.
 
 | Method | Path | Description |
 |--------|------|-------------|
@@ -136,18 +134,3 @@ Per-bot routes live under `/api/bots/[id]`. See [ARCHITECTURE.md](./ARCHITECTURE
 | `MIN_ORDER_VALUE_USD` | `10` |
 | `DEFAULT_DEBOUNCE_MS` | `5000` |
 | `FLIP_RATIO_THRESHOLD` | `0.95` |
-
-## Documentation Index
-
-- [Architecture](./ARCHITECTURE.md)
-- [Frontend](docs/FRONTEND.md)
-- [Security](docs/SECURITY.md)
-- [Reliability](docs/RELIABILITY.md)
-- [Product Sense](docs/PRODUCT_SENSE.md)
-- [Design](docs/DESIGN.md)
-- [Quality](docs/QUALITY_SCORE.md)
-- [Plans](docs/PLANS.md)
-- [DB Schema](docs/generated/db-schema.md)
-- Design Docs: [docs/design-docs/](docs/design-docs/)
-- Product Specs: [docs/product-specs/](docs/product-specs/)
-- Exec Plans: [docs/exec-plans/](docs/exec-plans/)

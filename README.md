@@ -8,7 +8,7 @@ A Next.js copy trading bot for Hyperliquid perpetual futures. It monitors config
 
 - Perpetual futures are high risk. You can lose your entire deposit, and losses can exceed your initial margin. Nothing here is financial advice.
 - The bot holds a **private key with full trading and withdrawal authority** over the wallet you give it. It is encrypted at rest, but anyone who gains access to the host and `ENCRYPTION_KEY` controls those funds.
-- There is **no authentication on the dashboard or API routes** by default. Do not expose it to the public internet. See [docs/SECURITY.md](./docs/SECURITY.md).
+- There is **no authentication on the dashboard or API routes** by default. Do not expose it to the public internet.
 - Copy trading replicates another wallet's positions. A profitable copy wallet does not make your results profitable — sizing, slippage, funding, and timing all differ.
 
 Start on a throwaway wallet with an amount you are willing to lose entirely.
@@ -113,10 +113,6 @@ Optional values:
 
 - `PORT`
 - `NEXT_MANUAL_SIG_HANDLE`
-
-## Architecture
-
-See [ARCHITECTURE.md](./ARCHITECTURE.md) and the docs in [docs/](./docs) for the runtime and product details.
 
 ## License
 
