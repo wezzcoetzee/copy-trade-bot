@@ -9,7 +9,7 @@ COPY prisma ./prisma/
 COPY prisma.config.ts ./
 RUN bun install --frozen-lockfile
 
-FROM node:22-slim AS builder
+FROM node:26-slim AS builder
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
