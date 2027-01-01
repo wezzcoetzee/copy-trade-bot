@@ -4,6 +4,29 @@ import type { BotEventEmitter } from "../../../bot/bot-event-emitter";
 import type { Fill } from "../../types";
 import type { UserFillsWsEvent } from "@nktkas/hyperliquid";
 
+type SdkUserFill = UserFillsWsEvent["fills"][number];
+
+/**
+ * A userFills event as it can arrive over the socket. Wider than the SDK type
+ * (side and isSnapshot are not narrowed) so tests can cover the adapter's
+ * defensive parsing. Fixtures only set the fields the adapter reads.
+ */
+type WireFill = Pick<SdkUserFill, "coin" | "px" | "sz" | "startPosition" | "closedPnl" | "time"> & {
+  side: unknown;
+};
+type WireUserFillsEvent = { fills: WireFill[]; isSnapshot?: boolean };
+
+const FILL_DEFAULTS: Omit<SdkUserFill, keyof WireFill> = {
+  dir: "Open Long",
+  hash: "0x0000000000000000000000000000000000000000000000000000000000000000",
+  oid: 1,
+  crossed: true,
+  fee: "0",
+  tid: 1,
+  feeToken: "USDC",
+  twapId: null,
+};
+
 const __mockUnsubscribe = vi.fn().mockResolvedValue(undefined);
 const __mockUserFills = vi.fn();
 
@@ -41,9 +64,16 @@ describe("HyperliquidWebsocketAdapter", () => {
 
   const TEST_WALLET_ADDRESS = "0x1234567890123456789012345678901234567890";
 
+  const toUserFillsEvent = ({ fills, ...rest }: WireUserFillsEvent): UserFillsWsEvent =>
+    ({
+      user: TEST_WALLET_ADDRESS,
+      ...rest,
+      fills: fills.map((fill) => ({ ...FILL_DEFAULTS, ...fill })),
+    }) as UserFillsWsEvent;
+
   const createMockUserFillsEvent = (
-    overrides: Partial<UserFillsWsEvent> = {}
-  ): UserFillsWsEvent => ({
+    overrides: Partial<WireUserFillsEvent> = {}
+  ): UserFillsWsEvent => toUserFillsEvent({
     fills: [
       {
         coin: "BTC",
@@ -315,7 +345,7 @@ describe("HyperliquidWebsocketAdapter", () => {
 
     it("should_emit_multiple_fills_from_single_event", () => {
       // #given
-      const event: UserFillsWsEvent = {
+      const event = toUserFillsEvent({
         fills: [
           {
             coin: "BTC",
@@ -346,7 +376,7 @@ describe("HyperliquidWebsocketAdapter", () => {
           },
         ],
         isSnapshot: false,
-      };
+      });
 
       // #when
       mockUserFillsCallback!(event);
@@ -510,10 +540,10 @@ describe("HyperliquidWebsocketAdapter", () => {
 
     it("should_handle_empty_fills_array", () => {
       // #given
-      const event: UserFillsWsEvent = {
+      const event = toUserFillsEvent({
         fills: [],
         isSnapshot: false,
-      };
+      });
 
       // #when
       mockUserFillsCallback!(event);
@@ -525,7 +555,7 @@ describe("HyperliquidWebsocketAdapter", () => {
     it("should_handle_different_coin_symbols", () => {
       // #given
       const symbols = ["BTC", "ETH", "SOL", "MATIC", "AVAX"];
-      const event: UserFillsWsEvent = {
+      const event = toUserFillsEvent({
         fills: symbols.map((symbol) => ({
           coin: symbol,
           px: "1000",
@@ -536,7 +566,7 @@ describe("HyperliquidWebsocketAdapter", () => {
           time: 1234567890,
         })),
         isSnapshot: false,
-      };
+      });
 
       // #when
       mockUserFillsCallback!(event);
@@ -628,7 +658,7 @@ describe("HyperliquidWebsocketAdapter", () => {
     it("should_continue_processing_fills_after_parsing_error", async () => {
       // #given
       await adapter.connect(TEST_WALLET_ADDRESS);
-      const event: UserFillsWsEvent = {
+      const event = toUserFillsEvent({
         fills: [
           {
             coin: "BTC",
@@ -650,7 +680,7 @@ describe("HyperliquidWebsocketAdapter", () => {
           },
         ],
         isSnapshot: false,
-      };
+      });
 
       // #when
       mockUserFillsCallback!(event);
@@ -674,7 +704,7 @@ describe("HyperliquidWebsocketAdapter", () => {
       expect(mockUserFills).toHaveBeenCalledTimes(1);
 
       // #when: receive message
-      mockUserFillsCallback(event);
+      mockUserFillsCallback!(event);
 
       // #then
       expect(mockEmitter.emitFill).toHaveBeenCalledTimes(1);
@@ -915,7 +945,7 @@ describe("HyperliquidWebsocketAdapter", () => {
     it("should_apply_isSnapshot_to_all_fills_in_event", async () => {
       // #given
       await adapter.connect(TEST_WALLET_ADDRESS);
-      const event: UserFillsWsEvent = {
+      const event = toUserFillsEvent({
         fills: [
           {
             coin: "BTC",
@@ -937,7 +967,7 @@ describe("HyperliquidWebsocketAdapter", () => {
           },
         ],
         isSnapshot: true,
-      };
+      });
 
       // #when
       mockUserFillsCallback!(event);

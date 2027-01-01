@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from "vitest";
 
 const { mockCountBot, mockCreateBot } = vi.hoisted(() => ({
   mockCountBot: vi.fn(),
@@ -18,7 +18,7 @@ import { setTestMode, getTestBuffer } from "@/src/bot/logger";
 describe("POST /api/bots", () => {
   let mockStartBot: ReturnType<typeof vi.fn>;
   let mockIsRunning: ReturnType<typeof vi.fn>;
-  let mockEncrypt: ReturnType<typeof vi.fn>;
+  let mockEncrypt: Mock<typeof encryptionModule.encrypt>;
 
   const validPrivateKey = "0x" + "b".repeat(64);
   const validWalletAddress = "0x" + "a".repeat(40);

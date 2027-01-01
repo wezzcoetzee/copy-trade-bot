@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from "vitest";
 import type { Bot, PrismaClient } from "../../../generated/prisma/client";
 import { BotConfigService } from "../bot-config.service";
 
@@ -22,6 +22,7 @@ describe("BotConfigService", () => {
   const TEST_DERIVED_ADDRESS = "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266";
 
   let service: BotConfigService;
+  let testAccount: ReturnType<typeof privateKeyToAccount>;
   let mockPrisma: { bot: { findUnique: ReturnType<typeof vi.fn>; update: ReturnType<typeof vi.fn> } };
 
   const createBot = (overrides: Partial<Bot> = {}): Bot =>
@@ -41,6 +42,11 @@ describe("BotConfigService", () => {
       ...overrides,
     } as Bot);
 
+  beforeAll(async () => {
+    const actual = await vi.importActual<typeof import("viem/accounts")>("viem/accounts");
+    testAccount = actual.privateKeyToAccount(TEST_PRIVATE_KEY);
+  });
+
   beforeEach(() => {
     mockPrisma = {
       bot: {
@@ -52,7 +58,7 @@ describe("BotConfigService", () => {
     service = new BotConfigService(mockPrisma as unknown as PrismaClient, BOT_ID);
 
     vi.mocked(decrypt).mockImplementation((v: string) => v);
-    vi.mocked(privateKeyToAccount).mockReturnValue({ address: TEST_DERIVED_ADDRESS } as ReturnType<typeof privateKeyToAccount>);
+    vi.mocked(privateKeyToAccount).mockReturnValue(testAccount);
   });
 
   afterEach(() => {
