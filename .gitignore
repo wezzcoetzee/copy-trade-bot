@@ -42,6 +42,4 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-generated
-
 !docs/**/*.md

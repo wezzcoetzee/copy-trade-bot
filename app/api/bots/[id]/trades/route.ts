@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
+import { db } from "@/lib/db";
 import { ErrorHandler } from "@/src/common/error-handler";
 import { TradeHistoryService } from "@/src/api/trade-history.service";
 
 type Params = { params: Promise<{ id: string }> };
 
-const tradeHistoryService = new TradeHistoryService(prisma);
+const tradeHistoryService = new TradeHistoryService(db);
 
 export async function GET(
   request: NextRequest,

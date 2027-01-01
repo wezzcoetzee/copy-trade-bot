@@ -5,9 +5,10 @@ const { mockCountBot, mockCreateBot } = vi.hoisted(() => ({
   mockCreateBot: vi.fn(),
 }));
 
-vi.mock("@/lib/prisma", () => ({
-  prisma: { bot: { count: mockCountBot, create: mockCreateBot } },
-}));
+vi.mock("@/lib/db", () => {
+  const Bot = { select: () => Bot, aggregate: mockCountBot, create: mockCreateBot };
+  return { PUBLIC_BOT_FIELDS: [], db: { orm: { public: { Bot } } } };
+});
 
 import * as botRouteModule from "@/app/api/bots/route";
 import * as botManagerModule from "@/src/bot/bot-manager";
@@ -73,7 +74,7 @@ describe("POST /api/bots", () => {
       }),
     });
 
-    mockCountBot.mockResolvedValue(2);
+    mockCountBot.mockResolvedValue({ botCount: 2 });
     mockCreateBot.mockResolvedValue(mockBotData);
     mockStartBot.mockResolvedValue(undefined);
     mockIsRunning.mockReturnValue(true);
@@ -121,7 +122,7 @@ describe("POST /api/bots", () => {
     });
 
     const startError = new Error("Connection failed");
-    mockCountBot.mockResolvedValue(2);
+    mockCountBot.mockResolvedValue({ botCount: 2 });
     mockCreateBot.mockResolvedValue(mockBotData);
     mockStartBot.mockRejectedValue(startError);
     mockIsRunning.mockReturnValue(false);
@@ -171,7 +172,7 @@ describe("POST /api/bots", () => {
     });
 
     const startError = new Error("Start failed");
-    mockCountBot.mockResolvedValue(1);
+    mockCountBot.mockResolvedValue({ botCount: 1 });
     mockCreateBot.mockResolvedValue(mockBotData);
     mockStartBot.mockRejectedValue(startError);
     mockIsRunning.mockReturnValue(false);

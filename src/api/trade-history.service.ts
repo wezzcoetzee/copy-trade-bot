@@ -1,4 +1,5 @@
-import type { PrismaClient, Prisma } from "@/generated/prisma/client";
+import type { Db, Trade } from "@/lib/db";
+import { toRowWindow } from "@/lib/pagination";
 
 export const MAX_DATE_RANGE_MS = 90 * 24 * 60 * 60 * 1000;
 
@@ -15,14 +16,14 @@ export interface TradeHistoryParams {
 }
 
 export interface TradeHistoryResult {
-  trades: Awaited<ReturnType<PrismaClient["trade"]["findMany"]>>;
+  trades: Trade[];
   total?: number;
   page: number;
   limit: number;
 }
 
 export class TradeHistoryService {
-  constructor(private readonly prisma: PrismaClient) {}
+  constructor(private readonly db: Db) {}
 
   validateDateRange(from: Date | undefined, to: Date | undefined): string | null {
     if (!from || !to) return null;
@@ -35,32 +36,29 @@ export class TradeHistoryService {
   async getTradeHistory(params: TradeHistoryParams): Promise<TradeHistoryResult> {
     const { botId, page, limit, includeTotal, symbol, side, action, from, to } = params;
 
-    const where: Prisma.TradeWhereInput = { botId };
-    if (symbol) where.symbol = symbol;
-    if (side) where.side = side;
-    if (action) where.action = action;
-    if (from || to) {
-      const createdAt: Prisma.DateTimeFilter = {};
-      if (from) createdAt.gte = from;
-      if (to) createdAt.lte = to;
-      where.createdAt = createdAt;
-    }
+    const window = toRowWindow(page, limit);
 
-    const findManyPromise = this.prisma.trade.findMany({
-      where,
-      orderBy: { createdAt: "desc" },
-      skip: (page - 1) * limit,
-      take: limit,
-    });
+    let matching = this.db.orm.public.Trade.where({ botId });
+    if (symbol) matching = matching.where({ symbol });
+    if (side) matching = matching.where({ side });
+    if (action) matching = matching.where({ action });
+    if (from) matching = matching.where((trade) => trade.createdAt.gte(from));
+    if (to) matching = matching.where((trade) => trade.createdAt.lte(to));
+
+    const tradesPromise = matching
+      .orderBy((trade) => trade.createdAt.desc())
+      .offset(window.offset)
+      .limit(window.limit)
+      .all();
 
     if (!includeTotal) {
-      const trades = await findManyPromise;
+      const trades = await tradesPromise;
       return { trades, page, limit };
     }
 
-    const [trades, total] = await Promise.all([
-      findManyPromise,
-      this.prisma.trade.count({ where }),
+    const [trades, { total }] = await Promise.all([
+      tradesPromise,
+      matching.aggregate((agg) => ({ total: agg.count() })),
     ]);
 
     return { trades, total, page, limit };

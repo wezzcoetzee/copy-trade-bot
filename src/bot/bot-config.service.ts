@@ -1,4 +1,4 @@
-import type { Bot, PrismaClient } from "../../generated/prisma/client";
+import type { Bot, Db } from "../../lib/db";
 import { privateKeyToAccount } from "viem/accounts";
 import { createLogger } from "./logger";
 
@@ -21,14 +21,12 @@ export class BotConfigService {
   private config: BotConfigData | null = null;
 
   constructor(
-    private readonly prisma: PrismaClient,
+    private readonly db: Db,
     private readonly botId: string
   ) {}
 
   async load(): Promise<BotConfigData> {
-    const bot = await this.prisma.bot.findUnique({
-      where: { id: this.botId },
-    });
+    const bot = await this.db.orm.public.Bot.whereUnique({ id: this.botId }).first();
 
     if (!bot) {
       throw new Error(`Bot not found: ${this.botId}`);
@@ -75,10 +73,10 @@ export class BotConfigService {
   async update(
     data: Partial<Pick<Bot, "tradeMultiplier" | "debounceMs" | "enableTrading" | "discordWebhookUrl" | "enableDiscord" | "copyWalletAddress" | "name" | "enabled">>
   ): Promise<BotConfigData> {
-    await this.prisma.bot.update({
-      where: { id: this.botId },
-      data,
-    });
+    const updated = await this.db.orm.public.Bot.where({ id: this.botId }).updateFirst(data);
+    if (!updated) {
+      throw new Error(`Bot not found: ${this.botId}`);
+    }
     logger.info("Config updated", { botId: this.botId, keys: Object.keys(data) });
     return this.load();
   }

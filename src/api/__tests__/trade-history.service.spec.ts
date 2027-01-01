@@ -1,23 +1,17 @@
-import { describe, it, expect, beforeEach, vi, type Mock } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 import { TradeHistoryService, MAX_DATE_RANGE_MS } from "../trade-history.service";
-import type { PrismaClient } from "@/generated/prisma/client";
-
-const makePrisma = () => ({
-  trade: {
-    findMany: vi.fn().mockResolvedValue([]),
-    count: vi.fn().mockResolvedValue(0),
-  },
-});
+import { createMockDb } from "@/src/test-support/mock-db";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 describe("TradeHistoryService", () => {
-  let prisma: ReturnType<typeof makePrisma>;
+  let mockDb: ReturnType<typeof createMockDb>;
   let service: TradeHistoryService;
 
   beforeEach(() => {
-    prisma = makePrisma();
-    service = new TradeHistoryService(prisma as unknown as PrismaClient);
+    mockDb = createMockDb();
+    mockDb.Trade.aggregate.mockResolvedValue({ total: 0 });
+    service = new TradeHistoryService(mockDb.db);
   });
 
   describe("validateDateRange", () => {
@@ -91,13 +85,13 @@ describe("TradeHistoryService", () => {
       const result = await service.getTradeHistory(params);
 
       // #then count query is not called and total is absent
-      expect(prisma.trade.count).not.toHaveBeenCalled();
+      expect(mockDb.Trade.aggregate).not.toHaveBeenCalled();
       expect(result).not.toHaveProperty("total");
     });
 
     it("should_include_total_when_includeTotal_is_true", async () => {
       // #given includeTotal is true and count returns 5
-      (prisma.trade.count as Mock).mockResolvedValue(5);
+      mockDb.Trade.aggregate.mockResolvedValue({ total: 5 });
       const params = {
         botId: "bot-1",
         page: 1,
@@ -109,7 +103,7 @@ describe("TradeHistoryService", () => {
       const result = await service.getTradeHistory(params);
 
       // #then count query is called and total is present
-      expect(prisma.trade.count).toHaveBeenCalled();
+      expect(mockDb.Trade.aggregate).toHaveBeenCalled();
       expect(result.total).toBe(5);
     });
 
@@ -126,9 +120,8 @@ describe("TradeHistoryService", () => {
       await service.getTradeHistory(params);
 
       // #then skip is (page-1)*limit = 20
-      expect(prisma.trade.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({ skip: 20, take: 10 })
-      );
+      expect(mockDb.Trade.offset).toHaveBeenCalledWith(20);
+      expect(mockDb.Trade.limit).toHaveBeenCalledWith(10);
     });
 
     it("should_filter_by_symbol_when_provided", async () => {
@@ -145,11 +138,7 @@ describe("TradeHistoryService", () => {
       await service.getTradeHistory(params);
 
       // #then where includes symbol
-      expect(prisma.trade.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: expect.objectContaining({ symbol: "BTC" }),
-        })
-      );
+      expect(mockDb.Trade.where).toHaveBeenCalledWith({ symbol: "BTC" });
     });
 
     it("should_apply_createdAt_bounds_when_from_and_to_are_provided", async () => {
@@ -169,13 +158,12 @@ describe("TradeHistoryService", () => {
       await service.getTradeHistory(params);
 
       // #then where.createdAt matches the bounds
-      expect(prisma.trade.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: expect.objectContaining({
-            createdAt: { gte: from, lte: to },
-          }),
-        })
-      );
+      const createdAt = { gte: vi.fn(), lte: vi.fn() };
+      for (const [filter] of mockDb.Trade.where.mock.calls) {
+        if (typeof filter === "function") filter({ createdAt });
+      }
+      expect(createdAt.gte).toHaveBeenCalledWith(from);
+      expect(createdAt.lte).toHaveBeenCalledWith(to);
     });
   });
 

@@ -1,4 +1,4 @@
-import type { PrismaClient } from "../../generated/prisma/client";
+import type { Db } from "../../lib/db";
 import { BotRuntime } from "./bot-runtime";
 import { createLogger } from "./logger";
 
@@ -11,22 +11,20 @@ const globalForManager = globalThis as unknown as {
 export class BotManager {
   private bots = new Map<string, BotRuntime>();
 
-  constructor(private readonly prisma: PrismaClient) {}
+  constructor(private readonly db: Db) {}
 
-  static getInstance(prisma?: PrismaClient): BotManager {
+  static getInstance(db?: Db): BotManager {
     if (!globalForManager.botManager) {
-      if (!prisma) {
-        throw new Error("PrismaClient required on first getInstance() call");
+      if (!db) {
+        throw new Error("Database client required on first getInstance() call");
       }
-      globalForManager.botManager = new BotManager(prisma);
+      globalForManager.botManager = new BotManager(db);
     }
     return globalForManager.botManager;
   }
 
   async startAll(): Promise<void> {
-    const enabledBots = await this.prisma.bot.findMany({
-      where: { enabled: true },
-    });
+    const enabledBots = await this.db.orm.public.Bot.where({ enabled: true }).all();
 
     logger.info("Starting all enabled bots", { count: enabledBots.length });
 
@@ -45,11 +43,9 @@ export class BotManager {
       return;
     }
 
-    const bot = await this.prisma.bot.findUniqueOrThrow({
-      where: { id },
-    });
+    const bot = await this.db.orm.public.Bot.whereUnique({ id }).firstOrThrow();
 
-    const runtime = new BotRuntime(this.prisma, bot);
+    const runtime = new BotRuntime(this.db, bot);
     await runtime.start();
     this.bots.set(id, runtime);
     logger.info("Bot started", { botId: id, name: bot.name });

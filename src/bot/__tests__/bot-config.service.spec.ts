@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from "vitest";
-import type { Bot, PrismaClient } from "../../../generated/prisma/client";
+import type { Bot } from "../../../lib/db";
+import { createMockDb } from "../../test-support/mock-db";
 import { BotConfigService } from "../bot-config.service";
 
 vi.mock("../../lib/encryption", () => ({
@@ -23,7 +24,7 @@ describe("BotConfigService", () => {
 
   let service: BotConfigService;
   let testAccount: ReturnType<typeof privateKeyToAccount>;
-  let mockPrisma: { bot: { findUnique: ReturnType<typeof vi.fn>; update: ReturnType<typeof vi.fn> } };
+  let mockDb: ReturnType<typeof createMockDb>;
 
   const createBot = (overrides: Partial<Bot> = {}): Bot =>
     ({
@@ -48,14 +49,9 @@ describe("BotConfigService", () => {
   });
 
   beforeEach(() => {
-    mockPrisma = {
-      bot: {
-        findUnique: vi.fn(),
-        update: vi.fn(),
-      },
-    };
+    mockDb = createMockDb();
 
-    service = new BotConfigService(mockPrisma as unknown as PrismaClient, BOT_ID);
+    service = new BotConfigService(mockDb.db, BOT_ID);
 
     vi.mocked(decrypt).mockImplementation((v: string) => v);
     vi.mocked(privateKeyToAccount).mockReturnValue(testAccount);
@@ -69,7 +65,7 @@ describe("BotConfigService", () => {
     it("should_load_config_from_database", async () => {
       // #given
       const bot = createBot();
-      mockPrisma.bot.findUnique.mockResolvedValue(bot);
+      mockDb.Bot.first.mockResolvedValue(bot);
 
       // #when
       const result = await service.load();
@@ -86,22 +82,20 @@ describe("BotConfigService", () => {
       });
     });
 
-    it("should_call_prisma_find_unique_with_bot_id", async () => {
+    it("should_look_up_bot_by_id", async () => {
       // #given
-      mockPrisma.bot.findUnique.mockResolvedValue(createBot());
+      mockDb.Bot.first.mockResolvedValue(createBot());
 
       // #when
       await service.load();
 
       // #then
-      expect(mockPrisma.bot.findUnique).toHaveBeenCalledWith({
-        where: { id: BOT_ID },
-      });
+      expect(mockDb.Bot.whereUnique).toHaveBeenCalledWith({ id: BOT_ID });
     });
 
     it("should_throw_error_when_bot_not_found", async () => {
       // #given
-      mockPrisma.bot.findUnique.mockResolvedValue(null);
+      mockDb.Bot.first.mockResolvedValue(null);
 
       // #when / #then
       await expect(service.load()).rejects.toThrow(`Bot not found: ${BOT_ID}`);
@@ -111,7 +105,7 @@ describe("BotConfigService", () => {
       // #given
       const encrypted = "encrypted-key";
       vi.mocked(decrypt).mockReturnValue(TEST_PRIVATE_KEY);
-      mockPrisma.bot.findUnique.mockResolvedValue(createBot({ encryptedPrivateKey: encrypted }));
+      mockDb.Bot.first.mockResolvedValue(createBot({ encryptedPrivateKey: encrypted }));
 
       // #when
       const result = await service.load();
@@ -123,7 +117,7 @@ describe("BotConfigService", () => {
 
     it("should_handle_zero_trade_multiplier", async () => {
       // #given
-      mockPrisma.bot.findUnique.mockResolvedValue(createBot({ tradeMultiplier: 0 }));
+      mockDb.Bot.first.mockResolvedValue(createBot({ tradeMultiplier: 0 }));
 
       // #when
       const result = await service.load();
@@ -134,7 +128,7 @@ describe("BotConfigService", () => {
 
     it("should_handle_large_trade_multiplier", async () => {
       // #given
-      mockPrisma.bot.findUnique.mockResolvedValue(createBot({ tradeMultiplier: 10.5 }));
+      mockDb.Bot.first.mockResolvedValue(createBot({ tradeMultiplier: 10.5 }));
 
       // #when
       const result = await service.load();
@@ -145,7 +139,7 @@ describe("BotConfigService", () => {
 
     it("should_handle_zero_debounce_milliseconds", async () => {
       // #given
-      mockPrisma.bot.findUnique.mockResolvedValue(createBot({ debounceMs: 0 }));
+      mockDb.Bot.first.mockResolvedValue(createBot({ debounceMs: 0 }));
 
       // #when
       const result = await service.load();
@@ -156,7 +150,7 @@ describe("BotConfigService", () => {
 
     it("should_handle_large_debounce_milliseconds", async () => {
       // #given
-      mockPrisma.bot.findUnique.mockResolvedValue(createBot({ debounceMs: 60000 }));
+      mockDb.Bot.first.mockResolvedValue(createBot({ debounceMs: 60000 }));
 
       // #when
       const result = await service.load();
@@ -167,7 +161,7 @@ describe("BotConfigService", () => {
 
     it("should_use_empty_string_for_null_discord_webhook", async () => {
       // #given
-      mockPrisma.bot.findUnique.mockResolvedValue(createBot({ discordWebhookUrl: null as unknown as string }));
+      mockDb.Bot.first.mockResolvedValue(createBot({ discordWebhookUrl: null as unknown as string }));
 
       // #when
       const result = await service.load();
@@ -186,7 +180,7 @@ describe("BotConfigService", () => {
       service.loadFromBot(bot, TEST_PRIVATE_KEY);
 
       // #then
-      expect(mockPrisma.bot.findUnique).not.toHaveBeenCalled();
+      expect(mockDb.Bot.first).not.toHaveBeenCalled();
     });
 
     it("should_return_config_with_correct_shape", () => {
@@ -219,7 +213,7 @@ describe("BotConfigService", () => {
   describe("get", () => {
     it("should_return_loaded_config", async () => {
       // #given
-      mockPrisma.bot.findUnique.mockResolvedValue(createBot());
+      mockDb.Bot.first.mockResolvedValue(createBot());
       await service.load();
 
       // #when
@@ -236,7 +230,7 @@ describe("BotConfigService", () => {
 
     it("should_return_same_config_on_multiple_calls", async () => {
       // #given
-      mockPrisma.bot.findUnique.mockResolvedValue(createBot());
+      mockDb.Bot.first.mockResolvedValue(createBot());
       await service.load();
 
       // #when
@@ -249,7 +243,7 @@ describe("BotConfigService", () => {
 
     it("should_not_include_plaintext_private_key_in_serialized_config", async () => {
       // #given
-      mockPrisma.bot.findUnique.mockResolvedValue(createBot());
+      mockDb.Bot.first.mockResolvedValue(createBot());
       await service.load();
 
       // #when
@@ -265,20 +259,18 @@ describe("BotConfigService", () => {
       // #given
       const initial = createBot();
       const updated = createBot({ tradeMultiplier: 0.75, enableTrading: false });
-      mockPrisma.bot.findUnique
+      mockDb.Bot.first
         .mockResolvedValueOnce(initial)
         .mockResolvedValueOnce(updated);
-      mockPrisma.bot.update.mockResolvedValue(updated);
+      mockDb.Bot.updateFirst.mockResolvedValue(updated);
       await service.load();
 
       // #when
       const result = await service.update({ tradeMultiplier: 0.75, enableTrading: false });
 
       // #then
-      expect(mockPrisma.bot.update).toHaveBeenCalledWith({
-        where: { id: BOT_ID },
-        data: { tradeMultiplier: 0.75, enableTrading: false },
-      });
+      expect(mockDb.Bot.where).toHaveBeenCalledWith({ id: BOT_ID });
+      expect(mockDb.Bot.updateFirst).toHaveBeenCalledWith({ tradeMultiplier: 0.75, enableTrading: false });
       expect(result.tradeMultiplier).toBe(0.75);
       expect(result.enableTrading).toBe(false);
     });
@@ -287,40 +279,36 @@ describe("BotConfigService", () => {
       // #given
       const initial = createBot();
       const updated = createBot({ debounceMs: 3000 });
-      mockPrisma.bot.findUnique
+      mockDb.Bot.first
         .mockResolvedValueOnce(initial)
         .mockResolvedValueOnce(updated);
-      mockPrisma.bot.update.mockResolvedValue(updated);
+      mockDb.Bot.updateFirst.mockResolvedValue(updated);
       await service.load();
 
       // #when
       const result = await service.update({ debounceMs: 3000 });
 
       // #then
-      expect(mockPrisma.bot.update).toHaveBeenCalledWith({
-        where: { id: BOT_ID },
-        data: { debounceMs: 3000 },
-      });
+      expect(mockDb.Bot.where).toHaveBeenCalledWith({ id: BOT_ID });
+      expect(mockDb.Bot.updateFirst).toHaveBeenCalledWith({ debounceMs: 3000 });
       expect(result.debounceMs).toBe(3000);
     });
 
     it("should_handle_empty_update_object", async () => {
       // #given
       const bot = createBot();
-      mockPrisma.bot.findUnique
+      mockDb.Bot.first
         .mockResolvedValueOnce(bot)
         .mockResolvedValueOnce(bot);
-      mockPrisma.bot.update.mockResolvedValue(bot);
+      mockDb.Bot.updateFirst.mockResolvedValue(bot);
       await service.load();
 
       // #when
       const result = await service.update({});
 
       // #then
-      expect(mockPrisma.bot.update).toHaveBeenCalledWith({
-        where: { id: BOT_ID },
-        data: {},
-      });
+      expect(mockDb.Bot.where).toHaveBeenCalledWith({ id: BOT_ID });
+      expect(mockDb.Bot.updateFirst).toHaveBeenCalledWith({});
       expect(result).toBeDefined();
     });
 
@@ -328,10 +316,10 @@ describe("BotConfigService", () => {
       // #given
       const initial = createBot();
       const updated = createBot({ copyWalletAddress: "0xnewcopy456" });
-      mockPrisma.bot.findUnique
+      mockDb.Bot.first
         .mockResolvedValueOnce(initial)
         .mockResolvedValueOnce(updated);
-      mockPrisma.bot.update.mockResolvedValue(updated);
+      mockDb.Bot.updateFirst.mockResolvedValue(updated);
       await service.load();
 
       // #when
@@ -342,12 +330,22 @@ describe("BotConfigService", () => {
     });
   });
 
+  describe("update of a deleted bot", () => {
+    it("should_throw_when_no_row_was_updated", async () => {
+      // #given
+      mockDb.Bot.updateFirst.mockResolvedValue(null);
+
+      // #when / #then
+      await expect(service.update({ debounceMs: 1 })).rejects.toThrow(`Bot not found: ${BOT_ID}`);
+    });
+  });
+
   describe("reload", () => {
     it("should_reload_config_from_database", async () => {
       // #given
       const initial = createBot();
       const reloaded = createBot({ tradeMultiplier: 0.8 });
-      mockPrisma.bot.findUnique
+      mockDb.Bot.first
         .mockResolvedValueOnce(initial)
         .mockResolvedValueOnce(reloaded);
       await service.load();
@@ -360,9 +358,9 @@ describe("BotConfigService", () => {
       expect(service.get().tradeMultiplier).toBe(0.8);
     });
 
-    it("should_call_find_unique_when_reloading", async () => {
+    it("should_read_bot_again_when_reloading", async () => {
       // #given
-      mockPrisma.bot.findUnique
+      mockDb.Bot.first
         .mockResolvedValueOnce(createBot())
         .mockResolvedValueOnce(createBot());
       await service.load();
@@ -371,14 +369,14 @@ describe("BotConfigService", () => {
       await service.reload();
 
       // #then
-      expect(mockPrisma.bot.findUnique).toHaveBeenCalledTimes(2);
+      expect(mockDb.Bot.first).toHaveBeenCalledTimes(2);
     });
   });
 
   describe("getBotWalletAddress", () => {
     it("should_return_wallet_address_from_loaded_config", async () => {
       // #given
-      mockPrisma.bot.findUnique.mockResolvedValue(createBot());
+      mockDb.Bot.first.mockResolvedValue(createBot());
       await service.load();
 
       // #when / #then

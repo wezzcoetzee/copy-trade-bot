@@ -5,8 +5,6 @@ WORKDIR /app
 
 FROM base AS deps
 COPY package.json bun.lock ./
-COPY prisma ./prisma/
-COPY prisma.config.ts ./
 RUN bun install --frozen-lockfile
 
 FROM node:26-slim AS builder
@@ -14,7 +12,7 @@ WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 ENV NEXT_TELEMETRY_DISABLED=1
-RUN npx prisma generate && npx next build
+RUN npx next build
 
 FROM base AS runner
 WORKDIR /app
@@ -30,8 +28,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends curl && \
 COPY --from=builder /app/public ./public
 COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
-COPY --from=builder /app/prisma ./prisma
-COPY --from=builder /app/generated ./generated
 
 USER nextjs
 

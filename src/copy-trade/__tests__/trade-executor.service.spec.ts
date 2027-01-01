@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import type { Mock } from "vitest";
-import type { PrismaClient } from "../../../generated/prisma/client";
+import { createMockDb } from "../../test-support/mock-db";
 import { TradeExecutorService } from "../trade-executor.service";
 import type { HyperliquidTradingAdapter } from "../../trading/adapters/hyperliquid-trading.adapter";
 import type { NotificationService } from "../../notifications/notification.service";
@@ -24,7 +24,7 @@ describe("TradeExecutorService", () => {
   let tradingService: HyperliquidTradingAdapter;
   let notifications: NotificationService;
   let configService: BotConfigService;
-  let prisma: PrismaClient;
+  let mockDb: ReturnType<typeof createMockDb>;
 
   beforeEach(() => {
     vi.resetAllMocks();
@@ -42,17 +42,13 @@ describe("TradeExecutorService", () => {
       get: vi.fn().mockReturnValue({ enableTrading: true }),
     } as unknown as BotConfigService;
 
-    prisma = {
-      trade: {
-        create: vi.fn(),
-      },
-    } as unknown as PrismaClient;
+    mockDb = createMockDb();
 
     service = new TradeExecutorService(
       tradingService,
       notifications,
       configService,
-      prisma,
+      mockDb.db,
       BOT_ID
     );
   });
@@ -120,18 +116,16 @@ describe("TradeExecutorService", () => {
       await service.executeOpen(params);
 
       // #then
-      expect(prisma.trade.create).toHaveBeenCalledWith({
-        data: {
-          symbol: "BTC",
-          side: "long",
-          size: 0.1,
-          price: 50000,
-          action: "open",
-          leverage: 10,
-          orderId: "order-123",
-          botBalance: 1000,
-          botId: BOT_ID,
-        },
+      expect(mockDb.Trade.create).toHaveBeenCalledWith({
+        symbol: "BTC",
+        side: "long",
+        size: 0.1,
+        price: 50000,
+        action: "open",
+        leverage: 10,
+        orderId: "order-123",
+        botBalance: 1000,
+        botId: BOT_ID,
       });
     });
 
@@ -153,18 +147,16 @@ describe("TradeExecutorService", () => {
       await service.executeOpen(params);
 
       // #then
-      expect(prisma.trade.create).toHaveBeenCalledWith({
-        data: {
-          symbol: "ETH",
-          side: "short",
-          size: 0.5,
-          price: 50000,
-          action: "open",
-          leverage: 5,
-          orderId: "order-456",
-          botBalance: 2000,
-          botId: BOT_ID,
-        },
+      expect(mockDb.Trade.create).toHaveBeenCalledWith({
+        symbol: "ETH",
+        side: "short",
+        size: 0.5,
+        price: 50000,
+        action: "open",
+        leverage: 5,
+        orderId: "order-456",
+        botBalance: 2000,
+        botId: BOT_ID,
       });
     });
 
@@ -271,18 +263,16 @@ describe("TradeExecutorService", () => {
         50000,
         0.5
       );
-      expect(prisma.trade.create).toHaveBeenCalledWith({
-        data: {
-          symbol: "ETH",
-          side: "short",
-          size: 0.5,
-          price: 50000,
-          action: "close",
-          pnl: 200,
-          orderId: "close-456",
-          botBalance: 2000,
-          botId: BOT_ID,
-        },
+      expect(mockDb.Trade.create).toHaveBeenCalledWith({
+        symbol: "ETH",
+        side: "short",
+        size: 0.5,
+        price: 50000,
+        action: "close",
+        pnl: 200,
+        orderId: "close-456",
+        botBalance: 2000,
+        botId: BOT_ID,
       });
     });
 

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { NotificationService } from "../notification.service";
-import type { PrismaClient } from "../../../generated/prisma/client";
+import { createMockDb } from "../../test-support/mock-db";
 import type { BotConfigService } from "../../bot/bot-config.service";
 import type { TradeResult } from "../../copy-trade/types";
 
@@ -22,15 +22,12 @@ function createMockConfigService(
 }
 
 describe("NotificationService", () => {
-  let mockPrisma: PrismaClient;
+  let mockDb: ReturnType<typeof createMockDb>;
   let mockFetch: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
-    mockPrisma = {
-      notification: {
-        create: vi.fn().mockResolvedValue({ id: "1", type: "info", message: "test", createdAt: new Date() }),
-      },
-    } as unknown as PrismaClient;
+    mockDb = createMockDb();
+    mockDb.Notification.create.mockResolvedValue({ id: "1", type: "info", message: "test", createdAt: new Date() });
 
     mockFetch = vi.fn().mockResolvedValue({
       ok: true,
@@ -50,7 +47,7 @@ describe("NotificationService", () => {
         createMockConfigService({
           discordWebhookUrl: "https://discord.com/api/webhooks/123/abc",
         }),
-        mockPrisma,
+        mockDb.db,
         BOT_ID,
         BOT_NAME
       );
@@ -73,7 +70,7 @@ describe("NotificationService", () => {
       // #given
       const service = new NotificationService(
         createMockConfigService(),
-        mockPrisma,
+        mockDb.db,
         BOT_ID,
         BOT_NAME
       );
@@ -91,7 +88,7 @@ describe("NotificationService", () => {
         createMockConfigService({
           discordWebhookUrl: "https://discord.com/api/webhooks/123/abc",
         }),
-        mockPrisma,
+        mockDb.db,
         BOT_ID,
         BOT_NAME
       );
@@ -114,7 +111,7 @@ describe("NotificationService", () => {
         createMockConfigService({
           discordWebhookUrl: "https://discord.com/api/webhooks/123/abc",
         }),
-        mockPrisma,
+        mockDb.db,
         BOT_ID,
         BOT_NAME
       );
@@ -139,7 +136,7 @@ describe("NotificationService", () => {
         createMockConfigService({
           discordWebhookUrl: "https://discord.com/api/webhooks/123/abc",
         }),
-        mockPrisma,
+        mockDb.db,
         BOT_ID,
         BOT_NAME
       );
@@ -155,7 +152,7 @@ describe("NotificationService", () => {
         createMockConfigService({
           discordWebhookUrl: "https://discord.com/api/webhooks/123/abc",
         }),
-        mockPrisma,
+        mockDb.db,
         BOT_ID,
         BOT_NAME
       );
@@ -170,7 +167,7 @@ describe("NotificationService", () => {
       // #given
       const service = new NotificationService(
         createMockConfigService(),
-        mockPrisma,
+        mockDb.db,
         BOT_ID,
         BOT_NAME
       );
@@ -179,9 +176,7 @@ describe("NotificationService", () => {
       await service.sendMessage("hello", "info");
 
       // #then
-      expect(mockPrisma.notification.create).toHaveBeenCalledWith({
-        data: { botId: BOT_ID, type: "info", message: "hello" },
-      });
+      expect(mockDb.Notification.create).toHaveBeenCalledWith({ botId: BOT_ID, type: "info", message: "hello" });
     });
   });
 
@@ -190,7 +185,7 @@ describe("NotificationService", () => {
       // #given
       const service = new NotificationService(
         createMockConfigService(),
-        mockPrisma,
+        mockDb.db,
         BOT_ID,
         BOT_NAME
       );
@@ -211,16 +206,14 @@ describe("NotificationService", () => {
         "Size: 0.5000 ($25000.00)\n" +
         "Price: $50000\n" +
         "\n\u{1F4B0} Bot Balance: $10000.00";
-      expect(mockPrisma.notification.create).toHaveBeenCalledWith({
-        data: { botId: BOT_ID, type: "trade", message: expectedMessage },
-      });
+      expect(mockDb.Notification.create).toHaveBeenCalledWith({ botId: BOT_ID, type: "trade", message: expectedMessage });
     });
 
     it("should format close trade message with positive PnL correctly", async () => {
       // #given
       const service = new NotificationService(
         createMockConfigService(),
-        mockPrisma,
+        mockDb.db,
         BOT_ID,
         BOT_NAME
       );
@@ -243,16 +236,14 @@ describe("NotificationService", () => {
         "Price: $3000\n" +
         "\u{1F4C8} P&L: +$150.50\n" +
         "\n\u{1F4B0} Bot Balance: $5000.00";
-      expect(mockPrisma.notification.create).toHaveBeenCalledWith({
-        data: { botId: BOT_ID, type: "trade", message: expectedMessage },
-      });
+      expect(mockDb.Notification.create).toHaveBeenCalledWith({ botId: BOT_ID, type: "trade", message: expectedMessage });
     });
 
     it("should include negative PnL without extra sign", async () => {
       // #given
       const service = new NotificationService(
         createMockConfigService(),
-        mockPrisma,
+        mockDb.db,
         BOT_ID,
         BOT_NAME
       );
@@ -275,9 +266,7 @@ describe("NotificationService", () => {
         "Price: $100\n" +
         "\u{1F4C9} P&L: $-75.25\n" +
         "\n\u{1F4B0} Bot Balance: $4000.00";
-      expect(mockPrisma.notification.create).toHaveBeenCalledWith({
-        data: { botId: BOT_ID, type: "trade", message: expectedMessage },
-      });
+      expect(mockDb.Notification.create).toHaveBeenCalledWith({ botId: BOT_ID, type: "trade", message: expectedMessage });
     });
   });
 
@@ -286,7 +275,7 @@ describe("NotificationService", () => {
       // #given
       const service = new NotificationService(
         createMockConfigService(),
-        mockPrisma,
+        mockDb.db,
         BOT_ID,
         BOT_NAME
       );
@@ -297,16 +286,14 @@ describe("NotificationService", () => {
 
       // #then
       const expectedMessage = `\u26A0\uFE0F **[${BOT_NAME}] Error**\nFailed to execute trade\n\`Connection timeout\``;
-      expect(mockPrisma.notification.create).toHaveBeenCalledWith({
-        data: { botId: BOT_ID, type: "error", message: expectedMessage },
-      });
+      expect(mockDb.Notification.create).toHaveBeenCalledWith({ botId: BOT_ID, type: "error", message: expectedMessage });
     });
 
     it("should format error message from string", async () => {
       // #given
       const service = new NotificationService(
         createMockConfigService(),
-        mockPrisma,
+        mockDb.db,
         BOT_ID,
         BOT_NAME
       );
@@ -316,16 +303,14 @@ describe("NotificationService", () => {
 
       // #then
       const expectedMessage = `\u26A0\uFE0F **[${BOT_NAME}] Error**\nWebSocket disconnected\n\`Connection lost\``;
-      expect(mockPrisma.notification.create).toHaveBeenCalledWith({
-        data: { botId: BOT_ID, type: "error", message: expectedMessage },
-      });
+      expect(mockDb.Notification.create).toHaveBeenCalledWith({ botId: BOT_ID, type: "error", message: expectedMessage });
     });
 
     it("should handle non-Error non-string values", async () => {
       // #given
       const service = new NotificationService(
         createMockConfigService(),
-        mockPrisma,
+        mockDb.db,
         BOT_ID,
         BOT_NAME
       );
@@ -336,9 +321,7 @@ describe("NotificationService", () => {
 
       // #then
       const expectedMessage = `\u26A0\uFE0F **[${BOT_NAME}] Error**\nAPI call failed\n\`[object Object]\``;
-      expect(mockPrisma.notification.create).toHaveBeenCalledWith({
-        data: { botId: BOT_ID, type: "error", message: expectedMessage },
-      });
+      expect(mockDb.Notification.create).toHaveBeenCalledWith({ botId: BOT_ID, type: "error", message: expectedMessage });
     });
   });
 });

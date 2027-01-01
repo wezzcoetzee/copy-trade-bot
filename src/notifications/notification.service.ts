@@ -1,4 +1,4 @@
-import type { PrismaClient } from "../../generated/prisma/client";
+import type { Db } from "../../lib/db";
 import type { BotConfigService } from "../bot/bot-config.service";
 import { createLogger } from "../bot/logger";
 import { TradeResult } from "../copy-trade/types";
@@ -12,7 +12,7 @@ const logger = createLogger({ component: "NotificationService" });
 export class NotificationService {
   constructor(
     private readonly configService: BotConfigService,
-    private readonly prisma: PrismaClient,
+    private readonly db: Db,
     private readonly botId: string,
     private readonly botName: string
   ) {}
@@ -66,8 +66,10 @@ export class NotificationService {
     type: string = "info"
   ): Promise<void> {
     try {
-      await this.prisma.notification.create({
-        data: { botId: this.botId, type, message },
+      await this.db.orm.public.Notification.create({
+        botId: this.botId,
+        type,
+        message,
       });
     } catch (err) {
       logger.error("Failed to persist notification", err);

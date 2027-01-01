@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
+import { db } from "@/lib/db";
 import { ErrorHandler } from "@/src/common/error-handler";
 
 type Params = { params: Promise<{ id: string }> };
@@ -13,18 +13,17 @@ export async function GET(
     const todayMidnight = new Date();
     todayMidnight.setHours(0, 0, 0, 0);
 
-    const [pnlResult, todayTradeCount] = await Promise.all([
-      prisma.trade.aggregate({
-        _sum: { pnl: true },
-        where: { botId: id, action: "close" },
-      }),
-      prisma.trade.count({
-        where: { botId: id, createdAt: { gte: todayMidnight } },
-      }),
+    const [{ totalPnl }, { todayTradeCount }] = await Promise.all([
+      db.orm.public.Trade.where({ botId: id, action: "close" }).aggregate((agg) => ({
+        totalPnl: agg.sum("pnl"),
+      })),
+      db.orm.public.Trade.where({ botId: id })
+        .where((trade) => trade.createdAt.gte(todayMidnight))
+        .aggregate((agg) => ({ todayTradeCount: agg.count() })),
     ]);
 
     return NextResponse.json({
-      totalPnl: pnlResult._sum.pnl ?? 0,
+      totalPnl: totalPnl ?? 0,
       todayTradeCount,
     });
   } catch (error) {

@@ -1,13 +1,12 @@
-import { PrismaClient } from "../generated/prisma/client";
-import { PrismaPg } from "@prisma/adapter-pg";
-import pg from "pg";
+import "dotenv/config";
+import { createDb } from "../lib/db";
 
-const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
-const adapter = new PrismaPg(pool);
-const prisma = new PrismaClient({ adapter });
+const db = createDb(process.env.DATABASE_URL!);
 
 async function main(): Promise<void> {
-  const botCount = await prisma.bot.count();
+  const { botCount } = await db.orm.public.Bot.aggregate((agg) => ({
+    botCount: agg.count(),
+  }));
   if (botCount === 0) {
     console.log("No bots found. Create one via the UI or API.");
   } else {
@@ -18,6 +17,6 @@ async function main(): Promise<void> {
 main()
   .catch((e) => {
     console.error(e);
-    process.exit(1);
+    process.exitCode = 1;
   })
-  .finally(() => prisma.$disconnect());
+  .finally(() => db.close());

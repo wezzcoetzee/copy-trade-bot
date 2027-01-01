@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import type { Bot, PrismaClient } from "../../../generated/prisma/client";
+import type { Bot, Db } from "../../../lib/db";
+import { createMockDb } from "../../test-support/mock-db";
 import { BotRuntime } from "../bot-runtime";
 
 vi.mock("../bot-config.service");
@@ -46,7 +47,7 @@ import { AsyncMutex } from "../../common/async-mutex";
 import { decrypt } from "../../lib/encryption";
 
 describe("BotRuntime", () => {
-  let mockPrisma: PrismaClient;
+  let mockDb: Db;
   let mockBot: Bot;
   let mockConfigService: {
     loadFromBot: ReturnType<typeof vi.fn>;
@@ -105,9 +106,7 @@ describe("BotRuntime", () => {
     } as Bot);
 
   beforeEach(() => {
-    mockPrisma = {
-      bot: { findUniqueOrThrow: vi.fn() },
-    } as unknown as PrismaClient;
+    mockDb = createMockDb().db;
 
     mockBot = createBot();
 
@@ -189,24 +188,24 @@ describe("BotRuntime", () => {
   describe("constructor", () => {
     it("should_initialize_with_bot_id_and_name", () => {
       // #when
-      const runtime = new BotRuntime(mockPrisma, mockBot);
+      const runtime = new BotRuntime(mockDb, mockBot);
 
       // #then
       expect(runtime.botId).toBe("bot-123");
       expect(runtime.botName).toBe("Test Bot");
     });
 
-    it("should_initialize_config_service_with_prisma_and_bot_id", () => {
+    it("should_initialize_config_service_with_db_and_bot_id", () => {
       // #when
-      new BotRuntime(mockPrisma, mockBot);
+      new BotRuntime(mockDb, mockBot);
 
       // #then
-      expect(BotConfigService).toHaveBeenCalledWith(mockPrisma, "bot-123");
+      expect(BotConfigService).toHaveBeenCalledWith(mockDb, "bot-123");
     });
 
     it("should_initialize_event_emitter", () => {
       // #when
-      new BotRuntime(mockPrisma, mockBot);
+      new BotRuntime(mockDb, mockBot);
 
       // #then
       expect(BotEventEmitter).toHaveBeenCalled();
@@ -216,7 +215,7 @@ describe("BotRuntime", () => {
   describe("start", () => {
     it("should_initialize_all_services_and_set_running_to_true", async () => {
       // #given
-      const runtime = new BotRuntime(mockPrisma, mockBot);
+      const runtime = new BotRuntime(mockDb, mockBot);
 
       // #when
       await runtime.start();
@@ -228,7 +227,7 @@ describe("BotRuntime", () => {
       expect(HyperliquidWebsocketAdapter).toHaveBeenCalled();
       expect(NotificationService).toHaveBeenCalledWith(
         mockConfigService,
-        mockPrisma,
+        mockDb,
         "bot-123",
         "Test Bot"
       );
@@ -238,7 +237,7 @@ describe("BotRuntime", () => {
 
     it("should_connect_websocket_when_copy_wallet_address_exists", async () => {
       // #given
-      const runtime = new BotRuntime(mockPrisma, mockBot);
+      const runtime = new BotRuntime(mockDb, mockBot);
 
       // #when
       await runtime.start();
@@ -253,7 +252,7 @@ describe("BotRuntime", () => {
         ...createMockConfig(),
         copyWalletAddress: "",
       });
-      const runtime = new BotRuntime(mockPrisma, mockBot);
+      const runtime = new BotRuntime(mockDb, mockBot);
 
       // #when
       await runtime.start();
@@ -269,7 +268,7 @@ describe("BotRuntime", () => {
         ...createMockConfig(),
         copyWalletAddress: null,
       });
-      const runtime = new BotRuntime(mockPrisma, mockBot);
+      const runtime = new BotRuntime(mockDb, mockBot);
 
       // #when
       await runtime.start();
@@ -281,7 +280,7 @@ describe("BotRuntime", () => {
 
     it("should_register_fill_event_handler", async () => {
       // #given
-      const runtime = new BotRuntime(mockPrisma, mockBot);
+      const runtime = new BotRuntime(mockDb, mockBot);
 
       // #when
       await runtime.start();
@@ -292,7 +291,7 @@ describe("BotRuntime", () => {
 
     it("should_register_aggregated_fill_event_handler", async () => {
       // #given
-      const runtime = new BotRuntime(mockPrisma, mockBot);
+      const runtime = new BotRuntime(mockDb, mockBot);
 
       // #when
       await runtime.start();
@@ -303,7 +302,7 @@ describe("BotRuntime", () => {
 
     it("should_initialize_wallet_balance_service_with_correct_addresses", async () => {
       // #given
-      const runtime = new BotRuntime(mockPrisma, mockBot);
+      const runtime = new BotRuntime(mockDb, mockBot);
 
       // #when
       await runtime.start();
@@ -318,7 +317,7 @@ describe("BotRuntime", () => {
 
     it("should_initialize_position_close_service_with_bot_wallet", async () => {
       // #given
-      const runtime = new BotRuntime(mockPrisma, mockBot);
+      const runtime = new BotRuntime(mockDb, mockBot);
 
       // #when
       await runtime.start();
@@ -333,7 +332,7 @@ describe("BotRuntime", () => {
 
     it("should_do_nothing_when_already_running", async () => {
       // #given
-      const runtime = new BotRuntime(mockPrisma, mockBot);
+      const runtime = new BotRuntime(mockDb, mockBot);
       await runtime.start();
       vi.clearAllMocks();
 
@@ -350,7 +349,7 @@ describe("BotRuntime", () => {
     it("should_decrypt_private_key_before_loading_config", async () => {
       // #given
       vi.mocked(decrypt).mockReturnValue("0xdecrypted");
-      const runtime = new BotRuntime(mockPrisma, mockBot);
+      const runtime = new BotRuntime(mockDb, mockBot);
 
       // #when
       await runtime.start();
@@ -362,7 +361,7 @@ describe("BotRuntime", () => {
 
     it("should_propagate_trading_service_initialization_error", async () => {
       // #given
-      const runtime = new BotRuntime(mockPrisma, mockBot);
+      const runtime = new BotRuntime(mockDb, mockBot);
       const error = new Error("Trading service init failed");
       mockTradingService.initialize.mockRejectedValue(error);
 
@@ -372,7 +371,7 @@ describe("BotRuntime", () => {
 
     it("should_propagate_websocket_connection_error", async () => {
       // #given
-      const runtime = new BotRuntime(mockPrisma, mockBot);
+      const runtime = new BotRuntime(mockDb, mockBot);
       const error = new Error("WebSocket connection failed");
       mockWebsocketService.connect.mockRejectedValue(error);
 
@@ -382,7 +381,7 @@ describe("BotRuntime", () => {
 
     it("should_propagate_copy_trade_service_initialization_error", async () => {
       // #given
-      const runtime = new BotRuntime(mockPrisma, mockBot);
+      const runtime = new BotRuntime(mockDb, mockBot);
       const error = new Error("CopyTradeService init failed");
       mockCopyTradeService.initialize.mockRejectedValue(error);
 
@@ -394,7 +393,7 @@ describe("BotRuntime", () => {
   describe("stop", () => {
     it("should_disconnect_websocket_destroy_aggregator_and_remove_listeners", async () => {
       // #given
-      const runtime = new BotRuntime(mockPrisma, mockBot);
+      const runtime = new BotRuntime(mockDb, mockBot);
       await runtime.start();
 
       // #when
@@ -408,7 +407,7 @@ describe("BotRuntime", () => {
 
     it("should_set_running_to_false", async () => {
       // #given
-      const runtime = new BotRuntime(mockPrisma, mockBot);
+      const runtime = new BotRuntime(mockDb, mockBot);
       await runtime.start();
 
       // #when
@@ -420,7 +419,7 @@ describe("BotRuntime", () => {
 
     it("should_do_nothing_when_not_running", async () => {
       // #given
-      const runtime = new BotRuntime(mockPrisma, mockBot);
+      const runtime = new BotRuntime(mockDb, mockBot);
 
       // #when
       await runtime.stop();
@@ -434,7 +433,7 @@ describe("BotRuntime", () => {
 
     it("should_handle_websocket_disconnect_error_gracefully", async () => {
       // #given
-      const runtime = new BotRuntime(mockPrisma, mockBot);
+      const runtime = new BotRuntime(mockDb, mockBot);
       await runtime.start();
       const error = new Error("Disconnect failed");
       mockWebsocketService.disconnect.mockRejectedValue(error);
@@ -445,7 +444,7 @@ describe("BotRuntime", () => {
 
     it("should_handle_missing_websocket_service", async () => {
       // #given
-      const runtime = new BotRuntime(mockPrisma, mockBot);
+      const runtime = new BotRuntime(mockDb, mockBot);
       await runtime.start();
       (runtime as { websocketService: unknown }).websocketService = undefined;
 
@@ -455,7 +454,7 @@ describe("BotRuntime", () => {
 
     it("should_handle_missing_order_aggregator", async () => {
       // #given
-      const runtime = new BotRuntime(mockPrisma, mockBot);
+      const runtime = new BotRuntime(mockDb, mockBot);
       await runtime.start();
       (runtime as { orderAggregator: unknown }).orderAggregator = undefined;
 
@@ -467,7 +466,7 @@ describe("BotRuntime", () => {
   describe("isRunning", () => {
     it("should_return_false_initially", () => {
       // #given
-      const runtime = new BotRuntime(mockPrisma, mockBot);
+      const runtime = new BotRuntime(mockDb, mockBot);
 
       // #when
       const result = runtime.isRunning();
@@ -478,7 +477,7 @@ describe("BotRuntime", () => {
 
     it("should_return_true_after_start", async () => {
       // #given
-      const runtime = new BotRuntime(mockPrisma, mockBot);
+      const runtime = new BotRuntime(mockDb, mockBot);
 
       // #when
       await runtime.start();
@@ -490,7 +489,7 @@ describe("BotRuntime", () => {
 
     it("should_return_false_after_stop", async () => {
       // #given
-      const runtime = new BotRuntime(mockPrisma, mockBot);
+      const runtime = new BotRuntime(mockDb, mockBot);
       await runtime.start();
 
       // #when
@@ -509,7 +508,7 @@ describe("BotRuntime", () => {
         ...createMockConfig(),
         tradeMultiplier: 0,
       });
-      const runtime = new BotRuntime(mockPrisma, mockBot);
+      const runtime = new BotRuntime(mockDb, mockBot);
 
       // #when
       await runtime.start();
@@ -524,7 +523,7 @@ describe("BotRuntime", () => {
         ...createMockConfig(),
         debounceMs: 0,
       });
-      const runtime = new BotRuntime(mockPrisma, mockBot);
+      const runtime = new BotRuntime(mockDb, mockBot);
 
       // #when
       await runtime.start();
@@ -539,7 +538,7 @@ describe("BotRuntime", () => {
         ...createMockConfig(),
         tradeMultiplier: 999.99,
       });
-      const runtime = new BotRuntime(mockPrisma, mockBot);
+      const runtime = new BotRuntime(mockDb, mockBot);
 
       // #when
       await runtime.start();
@@ -550,7 +549,7 @@ describe("BotRuntime", () => {
 
     it("should_handle_multiple_starts_without_error", async () => {
       // #given
-      const runtime = new BotRuntime(mockPrisma, mockBot);
+      const runtime = new BotRuntime(mockDb, mockBot);
 
       // #when
       await runtime.start();
@@ -564,7 +563,7 @@ describe("BotRuntime", () => {
 
     it("should_handle_multiple_stops_without_error", async () => {
       // #given
-      const runtime = new BotRuntime(mockPrisma, mockBot);
+      const runtime = new BotRuntime(mockDb, mockBot);
       await runtime.start();
 
       // #when

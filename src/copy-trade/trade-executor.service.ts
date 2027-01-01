@@ -1,4 +1,4 @@
-import type { PrismaClient } from "../../generated/prisma/client";
+import type { Db } from "../../lib/db";
 import type { HyperliquidTradingAdapter } from "../trading/adapters/hyperliquid-trading.adapter";
 import { NotificationService } from "../notifications/notification.service";
 import { BotConfigService } from "../bot/bot-config.service";
@@ -31,7 +31,7 @@ export class TradeExecutorService {
     private readonly tradingService: HyperliquidTradingAdapter,
     private readonly notifications: NotificationService,
     private readonly configService: BotConfigService,
-    private readonly prisma: PrismaClient,
+    private readonly db: Db,
     private readonly botId: string
   ) {}
 
@@ -63,18 +63,16 @@ export class TradeExecutorService {
     end();
     tradesExecuted.inc({ action: 'open', symbol: params.symbol });
 
-    await this.prisma.trade.create({
-      data: {
-        botId: this.botId,
-        symbol: params.symbol,
-        side,
-        size: params.size,
-        price: result.price,
-        action: "open",
-        leverage: params.leverage,
-        orderId: result.orderId,
-        botBalance: params.botBalance,
-      },
+    await this.db.orm.public.Trade.create({
+      botId: this.botId,
+      symbol: params.symbol,
+      side,
+      size: params.size,
+      price: result.price,
+      action: "open",
+      leverage: params.leverage,
+      orderId: result.orderId,
+      botBalance: params.botBalance,
     });
 
     logger.info("Trade persisted", { symbol: params.symbol, orderId: result.orderId });
@@ -129,18 +127,16 @@ export class TradeExecutorService {
       params.size
     );
 
-    await this.prisma.trade.create({
-      data: {
-        botId: this.botId,
-        symbol: params.symbol,
-        side: params.side,
-        size: params.size,
-        price: result.price,
-        action: "close",
-        pnl,
-        orderId: result.orderId,
-        botBalance: params.botBalance,
-      },
+    await this.db.orm.public.Trade.create({
+      botId: this.botId,
+      symbol: params.symbol,
+      side: params.side,
+      size: params.size,
+      price: result.price,
+      action: "close",
+      pnl,
+      orderId: result.orderId,
+      botBalance: params.botBalance,
     });
 
     logger.info("Trade persisted", { symbol: params.symbol, orderId: result.orderId });
