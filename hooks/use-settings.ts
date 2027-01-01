@@ -1,8 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { toast } from "sonner";
 import { useActiveBot, useActiveBotApiPrefix } from "@/hooks/use-active-bot";
+import { usePolledRequest } from "@/hooks/use-fetch";
 import type { SettingsFormData } from "@/components/settings/settings-form-types";
 
 type ConfigResponse = SettingsFormData & { botWalletAddress: string };
@@ -13,29 +14,27 @@ export function useSettings() {
   const apiPrefix = useActiveBotApiPrefix();
   const { activeBot } = useActiveBot();
 
-  const fetchConfig = useCallback(async () => {
-    if (!activeBot) {
-      setLoading(false);
-      return;
-    }
+  const request = useCallback(async (): Promise<ConfigResponse | null> => {
+    if (!activeBot) return null;
 
     try {
       const response = await fetch(`${apiPrefix}`);
       if (response.ok) {
-        const data = await response.json();
-        setConfig(data);
+        return await response.json();
       }
     } catch (error) {
       console.error("Failed to fetch config:", error);
       toast.error("Failed to load settings");
-    } finally {
-      setLoading(false);
     }
+    return null;
   }, [apiPrefix, activeBot]);
 
-  useEffect(() => {
-    fetchConfig();
-  }, [fetchConfig]);
+  const apply = useCallback((data: ConfigResponse | null) => {
+    if (data) setConfig(data);
+    setLoading(false);
+  }, []);
+
+  const fetchConfig = usePolledRequest(request, apply);
 
   const saveConfig = async (
     data: Partial<SettingsFormData>

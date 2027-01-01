@@ -1,6 +1,7 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { createContext, useCallback, useContext, useState } from "react";
+import { usePolledRequest } from "@/hooks/use-fetch";
 
 export interface BotSummary {
   id: string;
@@ -34,36 +35,35 @@ export function ActiveBotProvider({ children }: { children: React.ReactNode }) {
   const [activeBotId, setActiveBotIdState] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const fetchBots = useCallback(async () => {
+  const request = useCallback(async (): Promise<BotSummary[] | null> => {
     try {
       const res = await fetch("/api/bots");
-      if (res.ok) {
-        const data: BotSummary[] = await res.json();
-        setBots(data);
-
-        if (data.length > 0) {
-          const stored = localStorage.getItem(STORAGE_KEY);
-          const valid = data.find((b) => b.id === stored);
-          if (!valid) {
-            setActiveBotIdState(data[0].id);
-            localStorage.setItem(STORAGE_KEY, data[0].id);
-          } else if (!activeBotId) {
-            setActiveBotIdState(stored);
-          }
-        }
-      }
+      if (res.ok) return await res.json();
     } catch {
       // ignore
-    } finally {
-      setLoading(false);
     }
+    return null;
+  }, []);
+
+  const apply = useCallback((data: BotSummary[] | null) => {
+    if (data) {
+      setBots(data);
+
+      if (data.length > 0) {
+        const stored = localStorage.getItem(STORAGE_KEY);
+        const valid = data.find((b) => b.id === stored);
+        if (!valid) {
+          setActiveBotIdState(data[0].id);
+          localStorage.setItem(STORAGE_KEY, data[0].id);
+        } else if (!activeBotId) {
+          setActiveBotIdState(stored);
+        }
+      }
+    }
+    setLoading(false);
   }, [activeBotId]);
 
-  useEffect(() => {
-    fetchBots();
-    const interval = setInterval(fetchBots, 10000);
-    return () => clearInterval(interval);
-  }, [fetchBots]);
+  const fetchBots = usePolledRequest(request, apply, 10000);
 
   const setActiveBotId = useCallback((id: string) => {
     setActiveBotIdState(id);

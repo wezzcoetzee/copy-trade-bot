@@ -1,11 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "sonner";
 import { usePagination } from "@/hooks/use-pagination";
 import { useActiveBotApiPrefix } from "@/hooks/use-active-bot";
+import { usePolledRequest } from "@/hooks/use-fetch";
 import { TablePagination } from "@/components/table-pagination";
 import { PnlChart } from "@/components/trades/pnl-chart";
 import { TradeFilters } from "@/components/trades/trade-filters";
@@ -23,7 +24,7 @@ export default function TradesPage() {
   const [toDate, setToDate] = useState("");
   const apiPrefix = useActiveBotApiPrefix();
 
-  const fetchTrades = useCallback(async () => {
+  const requestTrades = useCallback(async (): Promise<Trade[] | null> => {
     try {
       const params = new URLSearchParams();
       if (symbolFilter) params.append("symbol", symbolFilter);
@@ -35,19 +36,21 @@ export default function TradesPage() {
       const response = await fetch(`${apiPrefix}/trades?${params}`);
       if (response.ok) {
         const data = await response.json();
-        setTrades(Array.isArray(data) ? data : data.trades || []);
+        return Array.isArray(data) ? data : data.trades || [];
       }
     } catch (error) {
       console.error("Failed to fetch trades:", error);
       toast.error("Failed to fetch trades");
-    } finally {
-      setLoading(false);
     }
+    return null;
   }, [symbolFilter, sideFilter, actionFilter, fromDate, toDate, apiPrefix]);
 
-  useEffect(() => {
-    fetchTrades();
-  }, [fetchTrades]);
+  const applyTrades = useCallback((data: Trade[] | null) => {
+    if (data) setTrades(data);
+    setLoading(false);
+  }, []);
+
+  usePolledRequest(requestTrades, applyTrades);
 
   const chartData = useMemo(() => {
     const pnlBySymbol = trades.reduce((acc, trade) => {

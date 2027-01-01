@@ -3,6 +3,37 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
+/**
+ * Runs `request` on mount, whenever it changes, and every `pollInterval` ms, then passes the
+ * result to `apply`. `request` must not set state; `apply` does, only from the promise callback
+ * and only while the effect is still current, so a stale or unmounted response is dropped.
+ * Returns a `refetch` for callers that reload on demand.
+ */
+export function usePolledRequest<R>(
+  request: () => Promise<R>,
+  apply: (result: R) => void,
+  pollInterval?: number
+): () => Promise<void> {
+  useEffect(() => {
+    let active = true;
+    const run = () =>
+      request().then((result) => {
+        if (active) apply(result);
+      });
+
+    run();
+    const interval = pollInterval ? setInterval(run, pollInterval) : undefined;
+    return () => {
+      active = false;
+      clearInterval(interval);
+    };
+  }, [request, apply, pollInterval]);
+
+  return useCallback(async () => apply(await request()), [request, apply]);
+}
+
+type Fetched<T> = { ok: true; data: T } | { ok: false };
+
 interface UseFetchOptions<T> {
   url: string;
   pollInterval?: number;
@@ -26,34 +57,35 @@ export function useFetch<T>({
   const [loading, setLoading] = useState(true);
   const initialFetch = useRef(true);
   const transformRef = useRef(transform);
-  transformRef.current = transform;
 
-  const refetch = useCallback(async () => {
+  // Declared before usePolledRequest so its effect runs first and requests see the latest transform.
+  useEffect(() => {
+    transformRef.current = transform;
+  }, [transform]);
+
+  const request = useCallback(async (): Promise<Fetched<T>> => {
     try {
       const response = await fetch(url);
-      if (response.ok) {
-        const json = await response.json();
-        setData(transformRef.current ? transformRef.current(json) : json);
-      }
+      if (!response.ok) return { ok: false };
+      const json = await response.json();
+      return { ok: true, data: transformRef.current ? transformRef.current(json) : json };
     } catch (error) {
       console.error(errorMessage, error);
       if (initialFetch.current) {
         toast.error(errorMessage);
       }
+      return { ok: false };
     } finally {
-      setLoading(false);
       initialFetch.current = false;
     }
   }, [url, errorMessage]);
 
-  useEffect(() => {
-    refetch();
+  const apply = useCallback((result: Fetched<T>) => {
+    if (result.ok) setData(result.data);
+    setLoading(false);
+  }, []);
 
-    if (pollInterval) {
-      const interval = setInterval(refetch, pollInterval);
-      return () => clearInterval(interval);
-    }
-  }, [refetch, pollInterval]);
+  const refetch = usePolledRequest(request, apply, pollInterval);
 
   return { data, loading, refetch };
 }
@@ -82,7 +114,7 @@ export function useMultiFetch<T>({
   const entries = Object.entries(fetchers);
   const stableKey = entries.map(([k, v]) => `${k}:${v}`).join("|");
 
-  const refetch = useCallback(async () => {
+  const request = useCallback(async (): Promise<Fetched<T>> => {
     try {
       const responses = await Promise.all(
         entries.map(([, url]) => fetch(url))
@@ -97,27 +129,25 @@ export function useMultiFetch<T>({
         })
       );
 
-      setData(result as T);
+      return { ok: true, data: result as T };
     } catch (error) {
       console.error(errorMessage, error);
       if (initialFetch.current) {
         toast.error(errorMessage);
       }
+      return { ok: false };
     } finally {
-      setLoading(false);
       initialFetch.current = false;
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stableKey, errorMessage]);
 
-  useEffect(() => {
-    refetch();
+  const apply = useCallback((result: Fetched<T>) => {
+    if (result.ok) setData(result.data);
+    setLoading(false);
+  }, []);
 
-    if (pollInterval) {
-      const interval = setInterval(refetch, pollInterval);
-      return () => clearInterval(interval);
-    }
-  }, [refetch, pollInterval]);
+  const refetch = usePolledRequest(request, apply, pollInterval);
 
   return { data, loading, refetch };
 }
