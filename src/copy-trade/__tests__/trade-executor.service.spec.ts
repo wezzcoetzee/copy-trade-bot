@@ -19,6 +19,7 @@ vi.mock("../../bot/logger", () => ({
 }));
 
 describe("TradeExecutorService", () => {
+  const BOT_ID = "bot-123";
   let service: TradeExecutorService;
   let tradingService: HyperliquidTradingAdapter;
   let notifications: NotificationService;
@@ -51,7 +52,8 @@ describe("TradeExecutorService", () => {
       tradingService,
       notifications,
       configService,
-      prisma
+      prisma,
+      BOT_ID
     );
   });
 
@@ -128,6 +130,7 @@ describe("TradeExecutorService", () => {
           leverage: 10,
           orderId: "order-123",
           botBalance: 1000,
+          botId: BOT_ID,
         },
       });
     });
@@ -160,6 +163,7 @@ describe("TradeExecutorService", () => {
           leverage: 5,
           orderId: "order-456",
           botBalance: 2000,
+          botId: BOT_ID,
         },
       });
     });
@@ -277,6 +281,7 @@ describe("TradeExecutorService", () => {
           pnl: 200,
           orderId: "close-456",
           botBalance: 2000,
+          botId: BOT_ID,
         },
       });
     });

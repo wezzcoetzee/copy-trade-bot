@@ -30,8 +30,10 @@ const mockConfig: BotConfigData = {
   tradeMultiplier: 1.0,
   debounceMs: 5000,
   enableTrading: true,
-  port: 3000,
-  updatedAt: new Date(),
+  name: "Test bot",
+  discordWebhookUrl: "",
+  enableDiscord: false,
+  enabled: true,
 };
 
 describe("order placement serialization across services", () => {
@@ -84,7 +86,8 @@ describe("order placement serialization across services", () => {
       size: 1,
       entryPrice: 100,
       positionValue: 100,
-      unrealizedPnl: 0,
+      leverage: 50,
+      maxLeverage: 50,
     };
 
     (mockTradingService.getUserPositions as Mock)
@@ -130,6 +133,9 @@ describe("order placement serialization across services", () => {
       startPosition: 0,
       fillCount: 1,
       wasMinimumAdjusted: false,
+      closedPnl: 0,
+      timestamp: Date.now(),
+      isSnapshot: false,
     };
 
     await Promise.all([
@@ -147,7 +153,8 @@ describe("order placement serialization across services", () => {
       size: 1,
       entryPrice: 100,
       positionValue: 100,
-      unrealizedPnl: 0,
+      leverage: 50,
+      maxLeverage: 50,
     };
 
     (mockTradingService.getUserPositions as Mock).mockResolvedValue([botPosition]);
@@ -191,6 +198,9 @@ describe("order placement serialization across services", () => {
       startPosition: 0,
       fillCount: 1,
       wasMinimumAdjusted: false,
+      closedPnl: 0,
+      timestamp: Date.now(),
+      isSnapshot: false,
     };
 
     await Promise.all([

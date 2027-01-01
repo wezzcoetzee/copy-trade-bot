@@ -38,8 +38,10 @@ describe("CopyTradeService", () => {
     tradeMultiplier: 1.0,
     debounceMs: 5000,
     enableTrading: true,
-    port: 3000,
-    updatedAt: new Date(),
+    name: "Test bot",
+    discordWebhookUrl: "",
+    enableDiscord: false,
+    enabled: true,
   };
 
   beforeEach(() => {
@@ -52,7 +54,7 @@ describe("CopyTradeService", () => {
       getMaxLeverage: vi.fn(),
       openPosition: vi.fn(),
       closePosition: vi.fn(),
-    };
+    } as unknown as HyperliquidTradingAdapter;
 
     mockNotifications = {
       sendError: vi.fn(),

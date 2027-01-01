@@ -23,6 +23,9 @@ jobs:
       - name: Generate Prisma client
         run: bunx prisma generate
 
+      - name: Typecheck (app and test sources)
+        run: bun run typecheck
+
       - name: Lint
         id: lint
         run: |
