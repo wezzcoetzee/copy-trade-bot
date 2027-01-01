@@ -20,6 +20,8 @@ const eslintConfig = defineConfig([
     "build/**",
     "dist/**",
     "types/**",
+    "prisma/contract.d.ts",
+    "migrations/snapshots/**",
     "coverage/**",
     "next-env.d.ts",
   ]),

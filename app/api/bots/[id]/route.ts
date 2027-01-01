@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { ZodError } from "zod";
-import { prisma } from "@/lib/prisma";
+import { db, PUBLIC_BOT_FIELDS, type Bot } from "@/lib/db";
 import { getBotManager } from "@/src/bot/bot-manager";
 import { encrypt } from "@/src/lib/encryption";
 import { ErrorHandler } from "@/src/common/error-handler";
@@ -14,22 +14,9 @@ export async function GET(
 ): Promise<NextResponse> {
   try {
     const { id } = await params;
-    const bot = await prisma.bot.findUnique({
-      where: { id },
-      select: {
-        id: true,
-        name: true,
-        copyWalletAddress: true,
-        tradeMultiplier: true,
-        debounceMs: true,
-        enableTrading: true,
-        discordWebhookUrl: true,
-        enableDiscord: true,
-        enabled: true,
-        createdAt: true,
-        updatedAt: true,
-      },
-    });
+    const bot = await db.orm.public.Bot.whereUnique({ id })
+      .select(...PUBLIC_BOT_FIELDS)
+      .first();
 
     if (!bot) {
       return NextResponse.json({ error: "Bot not found" }, { status: 404 });
@@ -58,13 +45,13 @@ export async function PUT(
 
     const parsed = botUpdateSchema.parse(body);
 
-    const existing = await prisma.bot.findUnique({ where: { id } });
+    const existing = await db.orm.public.Bot.whereUnique({ id }).first();
     if (!existing) {
       return NextResponse.json({ error: "Bot not found" }, { status: 404 });
     }
 
     const { privateKey, ...rest } = parsed;
-    const updateData: Record<string, unknown> = { ...rest };
+    const updateData: Partial<Bot> = { ...rest };
 
     if (parsed.discordWebhookUrl !== undefined) {
       updateData.discordWebhookUrl = parsed.discordWebhookUrl || null;
@@ -74,23 +61,12 @@ export async function PUT(
       updateData.encryptedPrivateKey = encrypt(privateKey);
     }
 
-    const bot = await prisma.bot.update({
-      where: { id },
-      data: updateData,
-      select: {
-        id: true,
-        name: true,
-        copyWalletAddress: true,
-        tradeMultiplier: true,
-        debounceMs: true,
-        enableTrading: true,
-        discordWebhookUrl: true,
-        enableDiscord: true,
-        enabled: true,
-        createdAt: true,
-        updatedAt: true,
-      },
-    });
+    const bot = await db.orm.public.Bot.where({ id })
+      .select(...PUBLIC_BOT_FIELDS)
+      .updateFirst(updateData);
+    if (!bot) {
+      throw new Error(`Bot not found: ${id}`);
+    }
 
     const manager = getBotManager();
     const needsRestart = privateKey || parsed.copyWalletAddress !== undefined;
@@ -123,7 +99,7 @@ export async function DELETE(
   try {
     const { id } = await params;
 
-    const existing = await prisma.bot.findUnique({ where: { id } });
+    const existing = await db.orm.public.Bot.whereUnique({ id }).first();
     if (!existing) {
       return NextResponse.json({ error: "Bot not found" }, { status: 404 });
     }
@@ -133,9 +109,12 @@ export async function DELETE(
       await manager.stopBot(id);
     }
 
-    await prisma.notification.deleteMany({ where: { botId: id } });
-    await prisma.trade.deleteMany({ where: { botId: id } });
-    await prisma.bot.delete({ where: { id } });
+    await db.orm.public.Notification.where({ botId: id }).deleteAndCount();
+    await db.orm.public.Trade.where({ botId: id }).deleteAndCount();
+    const deleted = await db.orm.public.Bot.where({ id }).deleteFirst();
+    if (!deleted) {
+      throw new Error(`Bot not found: ${id}`);
+    }
 
     return NextResponse.json({ success: true });
   } catch (error) {

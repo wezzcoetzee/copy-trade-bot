@@ -4,14 +4,14 @@ Guidance for AI coding agents working in this repository.
 
 ## Project Overview
 
-A Next.js copy trading bot for Hyperliquid perpetual futures. Runs up to 5 bots, each monitoring a target wallet via WebSocket and replicating its trades proportionally on its own wallet. Includes a dashboard UI for creating and managing bots. Each bot's config (and encrypted private key) is stored in Postgres via Prisma and managed through the web UI.
+A Next.js copy trading bot for Hyperliquid perpetual futures. Runs up to 5 bots, each monitoring a target wallet via WebSocket and replicating its trades proportionally on its own wallet. Includes a dashboard UI for creating and managing bots. Each bot's config (and encrypted private key) is stored in Postgres via Prisma 8 and managed through the web UI.
 
 ## Quick Start
 
 ```bash
 bun install
 cp .env.example .env    # Set DATABASE_URL + ENCRYPTION_KEY (openssl rand -hex 32)
-bunx prisma migrate dev
+bun run db:migrate
 bun run dev             # then create a bot at /bots/new
 ```
 
@@ -24,8 +24,11 @@ bun run dev             # then create a bot at /bots/new
 | `bun run start` | Production server |
 | `bun run lint` | ESLint |
 | `bun run test` | Vitest |
-| `bunx prisma migrate dev` | Run migrations |
-| `bunx prisma db seed` | Reports bot count (bots are created via UI/API, not seeded) |
+| `bun run test:db` | Runs the real queries in a new database on the server in `TEST_DATABASE_URL`, then drops it |
+| `bunx prisma contract emit` | Regenerate `prisma/contract.json` and `contract.d.ts` after editing `schema.prisma` (commit both) |
+| `bunx prisma migration plan --name <change>` | Write a migration for the contract change |
+| `bun run db:migrate` | Apply migrations |
+| `bun run db:seed` | Reports bot count (bots are created via UI/API, not seeded) |
 | `bunx prisma studio` | Visual DB editor |
 
 ## Architecture Reference
@@ -40,8 +43,8 @@ Key points:
 
 ```
 instrumentation.ts  register()
-  └── BotManager.getInstance(prisma).startAll()        // Map<botId, BotRuntime>
-        └── for each enabled Bot → new BotRuntime(prisma, bot).start()
+  └── BotManager.getInstance(db).startAll()        // Map<botId, BotRuntime>
+        └── for each enabled Bot → new BotRuntime(db, bot).start()
               ├── decrypt private key (ENCRYPTION_KEY) → derive bot wallet
               ├── BotConfigService (per bot)
               ├── BotEventEmitter
@@ -67,7 +70,9 @@ src/metrics/    — Prometheus metrics
 src/common/     — Shared error handler, AsyncMutex
 app/            — Next.js App Router pages and API routes
 components/     — ShadCN and custom UI components
-prisma/         — Schema, migrations, seed script
+prisma/         — Schema, emitted contract, seed script
+migrations/     — Prisma 8 migrations and contract snapshots
+lib/db.ts       — Database client (`db`) and row types
 ```
 
 ## Conventions
@@ -78,6 +83,7 @@ prisma/         — Schema, migrations, seed script
 - **Types**: No `any`, no `@ts-ignore`, no `@ts-expect-error`. Fix type errors properly.
 - **Exports**: Named exports over default exports, except Next.js page and layout components.
 - **Tests**: Colocated in `__tests__/` directories with `.spec.ts` suffix. Run with `bun run test`.
+- **Database**: Query through `db.orm.public.<Model>`. `updateFirst()` and `deleteFirst()` return `null` when no row matches, so check it. Sizes, prices and P&L are `double precision` columns read as `number`.
 - **Comments**: Code should be self-documenting. Do not write comments that repeat what the code does.
 
 ## Config

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
+import { db } from "@/lib/db";
 import { ErrorHandler } from "@/src/common/error-handler";
 
 type Params = { params: Promise<{ id: string }> };
@@ -41,7 +41,7 @@ export async function POST(
 ): Promise<NextResponse> {
   try {
     const { id } = await params;
-    const bot = await prisma.bot.findUnique({ where: { id } });
+    const bot = await db.orm.public.Bot.whereUnique({ id }).first();
 
     if (!bot) {
       return NextResponse.json({ error: "Bot not found" }, { status: 404 });

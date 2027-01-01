@@ -1,3 +1,5 @@
+import { isDatabaseUnreachable } from "./lib/db-errors";
+
 const MAX_RETRIES = 30;
 const INITIAL_DELAY_MS = 1000;
 const MAX_DELAY_MS = 30000;
@@ -13,14 +15,7 @@ async function startBotsWithRetry(
   try {
     await manager.startAll();
   } catch (err) {
-    const isDbError =
-      err instanceof Error &&
-      (err.message.includes("P1001") ||
-        err.message.includes("Can't reach database server") ||
-        err.message.includes("Connection refused") ||
-        err.message.includes("ECONNREFUSED"));
-
-    if (isDbError && attempt < MAX_RETRIES) {
+    if (isDatabaseUnreachable(err) && attempt < MAX_RETRIES) {
       const delay = Math.min(INITIAL_DELAY_MS * Math.pow(2, attempt - 1), MAX_DELAY_MS);
       console.warn(
         `[Instrumentation] Database unavailable (attempt ${attempt}/${MAX_RETRIES}), retrying in ${delay}ms...`
@@ -38,10 +33,10 @@ export async function register(): Promise<void> {
     const { getEncryptionKey } = await import("./src/lib/encryption");
     getEncryptionKey();
 
-    const { prisma } = await import("./lib/prisma");
+    const { db } = await import("./lib/db");
     const { BotManager } = await import("./src/bot/bot-manager");
 
-    const manager = BotManager.getInstance(prisma);
+    const manager = BotManager.getInstance(db);
 
     try {
       await startBotsWithRetry(manager);
@@ -58,7 +53,7 @@ export async function register(): Promise<void> {
             setTimeout(() => reject(new Error("Shutdown timed out after 10s")), 10_000)
           ),
         ]).catch((err) => console.error("Graceful shutdown failed:", err));
-        await prisma.$disconnect();
+        await db.close();
         process.exit(0);
       };
 

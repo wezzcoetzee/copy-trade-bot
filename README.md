@@ -44,8 +44,8 @@ docker compose up -d postgres
 Apply migrations and run the seed script:
 
 ```bash
-bunx prisma migrate dev
-bunx prisma db seed
+bun run db:migrate
+bun run db:seed
 ```
 
 Start the app:
@@ -90,11 +90,36 @@ For a production-like container run, apply migrations first, then start the cont
 
 ```bash
 docker compose up -d postgres
-bunx prisma migrate dev
+bun run db:migrate
 docker compose --profile container up --build app
 ```
 
 The containerized app listens on [http://localhost:3006](http://localhost:3006).
+
+## Database
+
+Prisma 8 reads `prisma/schema.prisma`. After editing it, run:
+
+```bash
+bunx prisma contract emit
+bunx prisma migration plan --name <change>
+bun run db:migrate
+```
+
+`bun run test:db` runs the real queries. Point `TEST_DATABASE_URL` at a throwaway Postgres server: the suite creates its own database there and drops it afterwards.
+
+### Upgrading a database created before Prisma 8
+
+Do this once for each existing database, before deploying the Prisma 8 version. Take a backup first, and set `DATABASE_URL` to that database.
+
+```bash
+bunx prisma db sign --no-advance-ref      # checks the tables, then records that they match
+bunx prisma db migrate --no-advance-ref   # must print "(no operations)"
+```
+
+Neither command changes your tables or rows. They only add Prisma's own records in a `prisma` schema, and the previous version of the app keeps working against a signed database.
+
+If `db sign` exits with code 2, the tables differ from the schema. Do not run `db update` to force a match. When it reports that `bot_id` is nullable, the multi-bot data migration was never finished: run `bun prisma/migrate-to-multi-bot.ts` with `HL_PRIVATE_KEY` and `ENCRYPTION_KEY` set, then sign again.
 
 ## Environment
 

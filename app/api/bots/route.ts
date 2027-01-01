@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { ZodError } from "zod";
-import { prisma } from "@/lib/prisma";
+import { db, PUBLIC_BOT_FIELDS } from "@/lib/db";
 import { getBotManager } from "@/src/bot/bot-manager";
 import { encrypt } from "@/src/lib/encryption";
 import { ErrorHandler } from "@/src/common/error-handler";
@@ -11,22 +11,9 @@ const logger = createLogger({ component: "BotsAPI" });
 
 export async function GET(): Promise<NextResponse> {
   try {
-    const bots = await prisma.bot.findMany({
-      orderBy: { createdAt: "asc" },
-      select: {
-        id: true,
-        name: true,
-        copyWalletAddress: true,
-        tradeMultiplier: true,
-        debounceMs: true,
-        enableTrading: true,
-        discordWebhookUrl: true,
-        enableDiscord: true,
-        enabled: true,
-        createdAt: true,
-        updatedAt: true,
-      },
-    });
+    const bots = await db.orm.public.Bot.select(...PUBLIC_BOT_FIELDS)
+      .orderBy((bot) => bot.createdAt.asc())
+      .all();
 
     const manager = getBotManager();
     const botsWithStatus = bots.map((bot) => ({
@@ -48,7 +35,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const raw = await request.json();
     const parsed = botSchema.parse(raw);
 
-    const botCount = await prisma.bot.count();
+    const { botCount } = await db.orm.public.Bot.aggregate((agg) => ({
+      botCount: agg.count(),
+    }));
     if (botCount >= 5) {
       return NextResponse.json(
         { error: "Maximum of 5 bots allowed" },
@@ -58,31 +47,16 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
     const encryptedPrivateKey = encrypt(parsed.privateKey);
 
-    const bot = await prisma.bot.create({
-      data: {
-        name: parsed.name,
-        encryptedPrivateKey,
-        copyWalletAddress: parsed.copyWalletAddress,
-        tradeMultiplier: parsed.tradeMultiplier,
-        debounceMs: parsed.debounceMs,
-        enableTrading: parsed.enableTrading,
-        discordWebhookUrl: parsed.discordWebhookUrl || null,
-        enableDiscord: parsed.enableDiscord,
-        enabled: true,
-      },
-      select: {
-        id: true,
-        name: true,
-        copyWalletAddress: true,
-        tradeMultiplier: true,
-        debounceMs: true,
-        enableTrading: true,
-        discordWebhookUrl: true,
-        enableDiscord: true,
-        enabled: true,
-        createdAt: true,
-        updatedAt: true,
-      },
+    const bot = await db.orm.public.Bot.select(...PUBLIC_BOT_FIELDS).create({
+      name: parsed.name,
+      encryptedPrivateKey,
+      copyWalletAddress: parsed.copyWalletAddress,
+      tradeMultiplier: parsed.tradeMultiplier,
+      debounceMs: parsed.debounceMs,
+      enableTrading: parsed.enableTrading,
+      discordWebhookUrl: parsed.discordWebhookUrl || null,
+      enableDiscord: parsed.enableDiscord,
+      enabled: true,
     });
 
     let running = false;

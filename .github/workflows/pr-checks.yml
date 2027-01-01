@@ -12,6 +12,19 @@ jobs:
   test:
     runs-on: ubuntu-latest
 
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
     steps:
       - uses: actions/checkout@v7
 
@@ -20,8 +33,10 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
-      - name: Generate Prisma client
-        run: bunx prisma generate
+      - name: Check the emitted Prisma contract is up to date
+        run: |
+          bunx prisma contract emit
+          git diff --exit-code -- prisma
 
       - name: Typecheck (app and test sources)
         run: bun run typecheck
@@ -39,6 +54,11 @@ jobs:
           set -o pipefail
           bun run test 2>&1 | tee /tmp/test-output.txt
         continue-on-error: true
+
+      - name: Test queries against Postgres
+        run: bun run test:db
+        env:
+          TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
 
       - name: Post results as PR comment
         uses: actions/github-script@v9

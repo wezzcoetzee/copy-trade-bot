@@ -1,4 +1,4 @@
-import type { Bot, PrismaClient } from "../../generated/prisma/client";
+import type { Bot, Db } from "../../lib/db";
 import { BotConfigService } from "./bot-config.service";
 import { BotEventEmitter } from "./bot-event-emitter";
 import { createLogger } from "./logger";
@@ -41,13 +41,13 @@ export class BotRuntime {
   private static readonly AUTO_REBALANCE_INTERVAL_MS = 3 * 60 * 60 * 1000;
 
   constructor(
-    private readonly prisma: PrismaClient,
+    private readonly db: Db,
     private readonly bot: Bot
   ) {
     this.botId = bot.id;
     this.botName = bot.name;
     this.logger = createLogger({ component: "BotRuntime", botId: this.botId });
-    this.configService = new BotConfigService(prisma, bot.id);
+    this.configService = new BotConfigService(db, bot.id);
     this.emitter = new BotEventEmitter();
   }
 
@@ -71,7 +71,7 @@ export class BotRuntime {
 
     this.notifications = new NotificationService(
       this.configService,
-      this.prisma,
+      this.db,
       this.botId,
       this.botName
     );
@@ -86,7 +86,7 @@ export class BotRuntime {
       this.tradingService,
       this.notifications,
       this.configService,
-      this.prisma,
+      this.db,
       this.botId
     );
 
