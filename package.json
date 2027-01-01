@@ -51,7 +51,7 @@
     "tailwindcss": "^4",
     "tw-animate-css": "^1.5.0",
     "typescript": "^5",
-    "vitest": "^4.0.18"
+    "vitest": "^5.1.2"
   },
   "ignoreScripts": [
     "sharp",
